@@ -1,0 +1,48 @@
+---
+title: "Docker Basics"
+description: "Understand Docker images, containers, volumes, and networks."
+---
+
+
+## Checking Docker Images
+
+```bash
+docker images
+```
+
+Expected:
+
+```
+REPOSITORY   TAG       IMAGE ID       CREATED       SIZE
+hello-world  latest    e7c70bb24b15   2 weeks ago   13kB
+```
+
+## Running a Container
+
+```bash
+docker run -it ubuntu bash
+```
+
+Inside container:
+
+```bash
+ls
+```
+
+Exit:
+
+```bash
+exit
+```
+
+## Managing Containers
+
+```bash
+docker ps -a         # Show all containers
+docker stop <id>     # Stop container
+docker rm <id>       # Remove container
+```
+
+
+> **Tip:** Images are recipes, containers are running instances.
+

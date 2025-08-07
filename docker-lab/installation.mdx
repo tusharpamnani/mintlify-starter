@@ -1,0 +1,55 @@
+---
+title: "Installing Docker"
+description: "How to install Docker on your system."
+---
+
+## On Windows/Mac
+
+- Download [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+- Install with default settings.
+- Open Docker Desktop and ensure it’s running.
+
+## On Linux
+
+```bash
+sudo apt update
+sudo apt install docker.io -y
+sudo systemctl start docker
+sudo systemctl enable docker
+```
+
+:::tip
+To avoid using `sudo` every time:
+
+```bash
+sudo usermod -aG docker $USER
+```
+
+Log out & back in.
+:::
+
+## Verify Installation
+
+```bash
+docker --version
+```
+
+Expected output:
+
+```
+Docker version 24.0.5, build ced0996
+```
+
+## Test Docker
+
+```bash
+docker run hello-world
+```
+
+You should see:
+
+```
+Hello from Docker!
+```
+
+[Next → Docker Basics](docker-basics.mdx)

@@ -1,0 +1,75 @@
+---
+title: "Detailed Rust Dockerfile"
+description: "A more detailed Dockerfile for the Rust backend with CRUD functionality."
+---
+
+## Enhanced Rust Dockerfile
+
+This Dockerfile includes additional steps for handling dependencies and migrations:
+
+```dockerfile
+# Build stage
+FROM rust:1.72 as builder
+
+# Create a new empty shell project
+WORKDIR /usr/src/app
+RUN USER=root cargo new --bin backend
+WORKDIR /usr/src/app/backend
+
+# Copy over manifests and build dependencies first (for better caching)
+COPY ./Cargo.toml ./Cargo.toml
+COPY ./Cargo.lock ./Cargo.lock
+
+# Build dependencies only (this is a trick to cache dependencies)
+RUN cargo build --release
+RUN rm src/*.rs
+
+# Copy actual source code
+COPY ./src ./src
+COPY ./migrations ./migrations
+
+# Build the application
+RUN cargo build --release
+
+# Runtime stage
+FROM debian:buster-slim
+
+# Install runtime dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy the build artifact from the build stage
+COPY --from=builder /usr/src/app/backend/target/release/backend /usr/local/bin/
+
+# Copy migrations folder for SQLx
+COPY --from=builder /usr/src/app/backend/migrations /usr/local/bin/migrations
+
+# Set the working directory
+WORKDIR /usr/local/bin
+
+# Run the binary
+CMD ["backend"]
+```
+
+## Key Features
+
+1. **Multi-stage build**: Reduces final image size by separating build and runtime environments
+2. **Dependency caching**: Builds dependencies separately to leverage Docker's layer caching
+3. **Migration files**: Includes database migration files for SQLx
+4. **Minimal runtime image**: Only includes necessary runtime dependencies
+
+## Building and Running
+
+```bash
+# Build the image
+docker build -t rust-backend -f Dockerfile .
+
+# Run the container
+docker run -p 8000:8000 --name rust-api rust-backend
+```
+
+> This optimized Dockerfile follows best practices for building Rust applications in Docker, resulting in faster builds and smaller images.
+
+[Back to Rust Backend CRUD Implementation](rust-backend-crud.mdx)

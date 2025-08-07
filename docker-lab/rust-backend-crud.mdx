@@ -1,0 +1,235 @@
+---
+title: "Rust Backend CRUD Implementation"
+description: "Implement CRUD operations in the Rust backend using Axum and SQLx."
+---
+
+## Enhanced Backend with CRUD
+
+Let's expand our Rust backend to support full CRUD operations for a `User` entity.
+
+## backend/src/models.rs
+
+```rust
+use serde::{Deserialize, Serialize};
+use sqlx::FromRow;
+
+#[derive(Serialize, Deserialize, FromRow, Debug)]
+pub struct User {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<i32>,
+    pub name: String,
+    pub email: String,
+}
+
+#[derive(Deserialize)]
+pub struct CreateUser {
+    pub name: String,
+    pub email: String,
+}
+
+#[derive(Deserialize)]
+pub struct UpdateUser {
+    pub name: Option<String>,
+    pub email: Option<String>,
+}
+```
+
+## backend/src/handlers.rs
+
+```rust
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    response::IntoResponse,
+    Json,
+};
+use sqlx::PgPool;
+
+use crate::models::{CreateUser, UpdateUser, User};
+
+pub async fn health_check() -> impl IntoResponse {
+    "Hello from Rust backend!"
+}
+
+pub async fn get_users(State(pool): State<PgPool>) -> impl IntoResponse {
+    match sqlx::query_as::<_, User>("SELECT * FROM users")
+        .fetch_all(&pool)
+        .await
+    {
+        Ok(users) => (StatusCode::OK, Json(users)).into_response(),
+        Err(e) => {
+            eprintln!("Database error: {}", e);
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+pub async fn get_user(State(pool): State<PgPool>, Path(id): Path<i32>) -> impl IntoResponse {
+    match sqlx::query_as::<_, User>("SELECT * FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&pool)
+        .await
+    {
+        Ok(Some(user)) => (StatusCode::OK, Json(user)).into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => {
+            eprintln!("Database error: {}", e);
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+pub async fn create_user(
+    State(pool): State<PgPool>,
+    Json(payload): Json<CreateUser>,
+) -> impl IntoResponse {
+    match sqlx::query_as::<_, User>(
+        "INSERT INTO users (name, email) VALUES ($1, $2) RETURNING id, name, email",
+    )
+    .bind(&payload.name)
+    .bind(&payload.email)
+    .fetch_one(&pool)
+    .await
+    {
+        Ok(user) => (StatusCode::CREATED, Json(user)).into_response(),
+        Err(e) => {
+            eprintln!("Database error: {}", e);
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+pub async fn update_user(
+    State(pool): State<PgPool>,
+    Path(id): Path<i32>,
+    Json(payload): Json<UpdateUser>,
+) -> impl IntoResponse {
+    // First check if user exists
+    let user_exists = sqlx::query!("SELECT id FROM users WHERE id = $1", id)
+        .fetch_optional(&pool)
+        .await;
+
+    match user_exists {
+        Ok(Some(_)) => {
+            // User exists, proceed with update
+            let mut query_builder = sqlx::QueryBuilder::new("UPDATE users SET ");
+            let mut separated = query_builder.separated(", ");
+
+            if let Some(name) = &payload.name {
+                separated.push("name = ").push_bind_unseparated(name);
+            }
+
+            if let Some(email) = &payload.email {
+                separated.push("email = ").push_bind_unseparated(email);
+            }
+
+            query_builder.push(" WHERE id = ").push_bind(id);
+            query_builder.push(" RETURNING id, name, email");
+
+            let query = query_builder.build_query_as::<User>();
+
+            match query.fetch_one(&pool).await {
+                Ok(updated_user) => (StatusCode::OK, Json(updated_user)).into_response(),
+                Err(e) => {
+                    eprintln!("Database error: {}", e);
+                    StatusCode::INTERNAL_SERVER_ERROR.into_response()
+                }
+            }
+        }
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => {
+            eprintln!("Database error: {}", e);
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+
+pub async fn delete_user(State(pool): State<PgPool>, Path(id): Path<i32>) -> impl IntoResponse {
+    match sqlx::query!("DELETE FROM users WHERE id = $1 RETURNING id", id)
+        .fetch_optional(&pool)
+        .await
+    {
+        Ok(Some(_)) => StatusCode::NO_CONTENT.into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => {
+            eprintln!("Database error: {}", e);
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
+    }
+}
+```
+
+## backend/src/main.rs
+
+```rust
+use axum::{
+    http::{header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE}, Method},
+    routing::{delete, get, post, put},
+    Router,
+};
+use sqlx::postgres::PgPoolOptions;
+use std::net::SocketAddr;
+use tower_http::cors::{Any, CorsLayer};
+
+mod handlers;
+mod models;
+
+#[tokio::main]
+async fn main() {
+    // Database connection pool
+    let pool = PgPoolOptions::new()
+        .max_connections(5)
+        .connect("postgres://admin:secret@db:5432/cruddb")
+        .await
+        .expect("Failed to connect to Postgres");
+
+    // Run migrations
+    sqlx::migrate!("./migrations")
+        .run(&pool)
+        .await
+        .expect("Failed to run migrations");
+
+    // CORS configuration
+    let cors = CorsLayer::new()
+        .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
+        .allow_headers([AUTHORIZATION, ACCEPT, CONTENT_TYPE])
+        .allow_origin(Any);
+
+    // Build our application with routes
+    let app = Router::new()
+        .route("/", get(handlers::health_check))
+        .route("/users", get(handlers::get_users))
+        .route("/users", post(handlers::create_user))
+        .route("/users/:id", get(handlers::get_user))
+        .route("/users/:id", put(handlers::update_user))
+        .route("/users/:id", delete(handlers::delete_user))
+        .layer(cors)
+        .with_state(pool);
+
+    // Run the server
+    let addr = SocketAddr::from(([0, 0, 0, 0], 8000));
+    println!("Backend running on {}", addr);
+    axum::Server::bind(&addr)
+        .serve(app.into_make_service())
+        .await
+        .unwrap();
+}
+```
+
+## backend/migrations/20230101000000_create_users_table.sql
+
+```sql
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE
+);
+```
+
+> This implementation provides a complete CRUD API for users with proper error handling and database integration using SQLx.
+
+## Optimized Dockerfile
+
+For a production-ready Dockerfile with optimizations for the Rust backend, see the [Detailed Rust Dockerfile](dockerfile-rust-detailed.mdx) guide.
+
+[Next → Frontend CRUD Implementation](nextjs-frontend-crud.mdx)

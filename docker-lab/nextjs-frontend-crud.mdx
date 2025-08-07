@@ -1,0 +1,366 @@
+---
+title: "Next.js Frontend CRUD Implementation"
+description: "Implement CRUD operations in the Next.js frontend to interact with the Rust backend."
+---
+
+## Enhanced Frontend with CRUD
+
+Let's expand our Next.js frontend to support full CRUD operations for users.
+
+## frontend/pages/index.js
+
+```jsx
+import { useEffect, useState } from "react";
+import styles from "../styles/Home.module.css";
+
+export default function Home() {
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [formData, setFormData] = useState({ name: "", email: "" });
+  const [editingId, setEditingId] = useState(null);
+
+  // Fetch all users
+  const fetchUsers = async () => {
+    try {
+      setLoading(true);
+      const response = await fetch("http://localhost:8000/users");
+      if (!response.ok) throw new Error("Failed to fetch users");
+      const data = await response.json();
+      setUsers(data);
+      setError(null);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Create a new user
+  const createUser = async (e) => {
+    e.preventDefault();
+    try {
+      const response = await fetch("http://localhost:8000/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      });
+
+      if (!response.ok) throw new Error("Failed to create user");
+      
+      // Reset form and refresh user list
+      setFormData({ name: "", email: "" });
+      fetchUsers();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  // Update an existing user
+  const updateUser = async (e) => {
+    e.preventDefault();
+    try {
+      const response = await fetch(`http://localhost:8000/users/${editingId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      });
+
+      if (!response.ok) throw new Error("Failed to update user");
+      
+      // Reset form, clear editing state, and refresh user list
+      setFormData({ name: "", email: "" });
+      setEditingId(null);
+      fetchUsers();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  // Delete a user
+  const deleteUser = async (id) => {
+    if (!confirm("Are you sure you want to delete this user?")) return;
+    
+    try {
+      const response = await fetch(`http://localhost:8000/users/${id}`, {
+        method: "DELETE",
+      });
+
+      if (!response.ok) throw new Error("Failed to delete user");
+      
+      // Refresh user list
+      fetchUsers();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  // Set up editing mode for a user
+  const startEditing = (user) => {
+    setEditingId(user.id);
+    setFormData({ name: user.name, email: user.email });
+  };
+
+  // Handle form input changes
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  // Load users on component mount
+  useEffect(() => {
+    fetchUsers();
+  }, []);
+
+  return (
+    <div className={styles.container}>
+      <h1 className={styles.title}>Rust + Next.js CRUD App</h1>
+      
+      {error && <p className={styles.error}>{error}</p>}
+      
+      {/* User Form */}
+      <form onSubmit={editingId ? updateUser : createUser} className={styles.form}>
+        <h2>{editingId ? "Edit User" : "Add New User"}</h2>
+        <div className={styles.formGroup}>
+          <label htmlFor="name">Name:</label>
+          <input
+            type="text"
+            id="name"
+            name="name"
+            value={formData.name}
+            onChange={handleChange}
+            required
+          />
+        </div>
+        <div className={styles.formGroup}>
+          <label htmlFor="email">Email:</label>
+          <input
+            type="email"
+            id="email"
+            name="email"
+            value={formData.email}
+            onChange={handleChange}
+            required
+          />
+        </div>
+        <div className={styles.formButtons}>
+          <button type="submit">
+            {editingId ? "Update User" : "Add User"}
+          </button>
+          {editingId && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingId(null);
+                setFormData({ name: "", email: "" });
+              }}
+            >
+              Cancel
+            </button>
+          )}
+        </div>
+      </form>
+
+      {/* Users List */}
+      <div className={styles.usersList}>
+        <h2>Users</h2>
+        {loading ? (
+          <p>Loading users...</p>
+        ) : users.length === 0 ? (
+          <p>No users found. Add one above!</p>
+        ) : (
+          <table className={styles.usersTable}>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((user) => (
+                <tr key={user.id}>
+                  <td>{user.id}</td>
+                  <td>{user.name}</td>
+                  <td>{user.email}</td>
+                  <td>
+                    <button
+                      onClick={() => startEditing(user)}
+                      className={styles.editButton}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() => deleteUser(user.id)}
+                      className={styles.deleteButton}
+                    >
+                      Delete
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+```
+
+## frontend/styles/Home.module.css
+
+```css
+.container {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 2rem;
+  font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Oxygen,
+    Ubuntu, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif;
+}
+
+.title {
+  margin-bottom: 2rem;
+  line-height: 1.15;
+  font-size: 2.5rem;
+  text-align: center;
+}
+
+.error {
+  color: #e53e3e;
+  padding: 0.5rem;
+  margin-bottom: 1rem;
+  border: 1px solid #e53e3e;
+  border-radius: 0.25rem;
+  background-color: #fff5f5;
+}
+
+.form {
+  margin-bottom: 2rem;
+  padding: 1.5rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background-color: #f7fafc;
+}
+
+.form h2 {
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+.formGroup {
+  margin-bottom: 1rem;
+}
+
+.formGroup label {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-weight: 500;
+}
+
+.formGroup input {
+  width: 100%;
+  padding: 0.5rem;
+  border: 1px solid #cbd5e0;
+  border-radius: 0.25rem;
+}
+
+.formButtons {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.formButtons button {
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 0.25rem;
+  background-color: #4299e1;
+  color: white;
+  cursor: pointer;
+}
+
+.formButtons button:hover {
+  background-color: #3182ce;
+}
+
+.formButtons button:nth-child(2) {
+  background-color: #a0aec0;
+}
+
+.formButtons button:nth-child(2):hover {
+  background-color: #718096;
+}
+
+.usersList {
+  padding: 1.5rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+}
+
+.usersList h2 {
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+.usersTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.usersTable th,
+.usersTable td {
+  padding: 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.usersTable th {
+  background-color: #f7fafc;
+  font-weight: 600;
+}
+
+.editButton,
+.deleteButton {
+  padding: 0.25rem 0.5rem;
+  margin-right: 0.5rem;
+  border: none;
+  border-radius: 0.25rem;
+  cursor: pointer;
+}
+
+.editButton {
+  background-color: #4299e1;
+  color: white;
+}
+
+.editButton:hover {
+  background-color: #3182ce;
+}
+
+.deleteButton {
+  background-color: #f56565;
+  color: white;
+}
+
+.deleteButton:hover {
+  background-color: #e53e3e;
+}
+```
+
+## Testing the CRUD Application
+
+With both the backend and frontend implementations in place, you can now test the full CRUD functionality:
+
+1. Start the application with `docker-compose up --build`
+2. Navigate to http://localhost:3000 in your browser
+3. Try adding, editing, and deleting users
+4. Verify that the data persists in the PostgreSQL database
+
+> This implementation provides a complete user interface for managing users with proper error handling and form validation.
+
+## Optimized Dockerfile
+
+For a production-ready Dockerfile with optimizations for the Next.js frontend, see the [Detailed Next.js Dockerfile](dockerfile-nextjs-detailed.mdx) guide.
+
+[Next → Testing CRUD Operations](testing-crud.mdx)

@@ -1,0 +1,97 @@
+---
+title: "Testing CRUD Operations"
+description: "Test your full-stack app and verify everything works."
+---
+
+## Running the App
+
+```bash
+docker-compose up --build
+```
+
+- **Frontend:** [http://localhost:3000](http://localhost:3000)
+- **Backend API:** [http://localhost:8000](http://localhost:8000)
+- **Database:** internal container
+
+## Testing the API Endpoints
+
+You can test the backend API directly using curl or a tool like Postman:
+
+### Get all users
+```bash
+curl http://localhost:8000/users
+```
+
+### Create a user
+```bash
+curl -X POST http://localhost:8000/users \
+  -H "Content-Type: application/json" \
+  -d '{"name":"John Doe","email":"john@example.com"}'
+```
+
+### Get a specific user
+```bash
+curl http://localhost:8000/users/1
+```
+
+### Update a user
+```bash
+curl -X PUT http://localhost:8000/users/1 \
+  -H "Content-Type: application/json" \
+  -d '{"name":"John Updated","email":"john.updated@example.com"}'
+```
+
+### Delete a user
+```bash
+curl -X DELETE http://localhost:8000/users/1
+```
+
+## Testing the Frontend
+
+1. Visit [http://localhost:3000](http://localhost:3000) in your browser
+2. You should see the user management interface
+3. Try the following operations:
+   - Add a new user by filling out the form and clicking "Add User"
+   - Edit an existing user by clicking the "Edit" button, modifying the data, and clicking "Update User"
+   - Delete a user by clicking the "Delete" button
+
+## Verifying Database Updates
+
+You can connect to the PostgreSQL database to verify that the data is being stored correctly:
+
+```bash
+docker exec -it $(docker ps -q -f name=db) psql -U admin -d cruddb
+```
+
+Then run SQL queries to check the users table:
+
+```sql
+SELECT * FROM users;
+```
+
+## Troubleshooting
+
+If you encounter issues:
+
+1. Check the Docker container logs:
+   ```bash
+   docker-compose logs backend
+   docker-compose logs frontend
+   docker-compose logs db
+   ```
+
+2. Verify network connectivity between containers:
+   ```bash
+   docker exec -it $(docker ps -q -f name=backend) curl http://frontend:3000
+   docker exec -it $(docker ps -q -f name=frontend) curl http://backend:8000
+   ```
+
+3. Check database connection:
+   ```bash
+   docker exec -it $(docker ps -q -f name=backend) curl http://db:5432
+   ```
+
+> This comprehensive testing ensures that your full-stack CRUD application is working correctly across all layers.
+
+[Next → Production Deployment](production-deployment.mdx)
+

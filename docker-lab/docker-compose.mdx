@@ -1,0 +1,50 @@
+---
+title: "Multi-Container Setup with Docker Compose"
+description: "Use Docker Compose to orchestrate the database, backend, and frontend."
+---
+
+
+## docker-compose.yml
+
+```yaml
+version: "3.9"
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: secret
+      POSTGRES_DB: cruddb
+    volumes:
+      - crud_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://admin:secret@db:5432/cruddb
+    depends_on:
+      - db
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+
+volumes:
+  crud_data:
+```
+
+> Docker Compose makes it easy to run multiple services together. Each service runs in its own container.
+
+## Enhanced Docker Compose
+
+For a more advanced Docker Compose configuration with additional services and development features, see the [Enhanced Docker Compose Setup](docker-compose-enhanced.mdx) guide.
+
+[Next → Rust Backend CRUD Implementation](rust-backend-crud.mdx) or [Skip to Testing CRUD Operations](testing-crud.mdx)
+

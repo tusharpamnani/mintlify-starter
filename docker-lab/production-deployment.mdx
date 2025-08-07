@@ -1,0 +1,291 @@
+---
+title: "Production Deployment"
+description: "Guide for deploying your Docker application to production environments."
+---
+
+# Production Deployment
+
+This guide covers how to deploy your Rust + Next.js CRUD application to production environments.
+
+## Preparing for Production
+
+### 1. Optimize Docker Images
+
+Update your Dockerfiles to use multi-stage builds and production settings:
+
+- Use the [Detailed Rust Dockerfile](dockerfile-rust-detailed.mdx) for the backend
+- Use the [Detailed Next.js Dockerfile](dockerfile-nextjs-detailed.mdx) for the frontend
+
+### 2. Create a Production Docker Compose File
+
+Create a `docker-compose.prod.yml` file:
+
+```yaml
+version: "3.9"
+
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+
+  backend:
+    image: ${DOCKER_REGISTRY}/rust-backend:${TAG}
+    environment:
+      DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
+      RUST_LOG: info
+    depends_on:
+      - db
+    restart: always
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+  frontend:
+    image: ${DOCKER_REGISTRY}/nextjs-frontend:${TAG}
+    environment:
+      NEXT_PUBLIC_API_URL: https://api.yourdomain.com
+      NODE_ENV: production
+    restart: always
+    deploy:
+      replicas: 2
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d
+      - ./nginx/ssl:/etc/nginx/ssl
+    depends_on:
+      - frontend
+      - backend
+    restart: always
+
+volumes:
+  postgres_data:
+```
+
+### 3. Create Environment Variables
+
+Create a `.env.prod` file (never commit this to version control):
+
+```
+DB_USER=admin
+DB_PASSWORD=secure_password_here
+DB_NAME=cruddb
+DOCKER_REGISTRY=your-registry.com
+TAG=latest
+```
+
+### 4. Set Up Nginx Configuration
+
+Create `nginx/conf.d/default.conf`:
+
+```nginx
+server {
+    listen 80;
+    server_name yourdomain.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name yourdomain.com;
+
+    ssl_certificate /etc/nginx/ssl/cert.pem;
+    ssl_certificate_key /etc/nginx/ssl/key.pem;
+
+    # Frontend
+    location / {
+        proxy_pass http://frontend:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # Backend API
+    location /api/ {
+        proxy_pass http://backend:8000/;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+}
+```
+
+## Deployment Options
+
+### Option 1: Single Server Deployment
+
+```bash
+# Copy files to server
+scp -r docker-compose.prod.yml .env.prod nginx user@your-server:/app
+
+# SSH into server
+ssh user@your-server
+
+# Navigate to app directory
+cd /app
+
+# Load environment variables and start services
+set -a
+source .env.prod
+set +a
+docker-compose -f docker-compose.prod.yml up -d
+```
+
+### Option 2: Docker Swarm
+
+```bash
+# Initialize swarm on manager node
+docker swarm init
+
+# Deploy stack
+docker stack deploy -c docker-compose.prod.yml crud-app
+
+# Check services
+docker service ls
+```
+
+### Option 3: Kubernetes
+
+Convert your Docker Compose file to Kubernetes manifests using `kompose`:
+
+```bash
+kompose convert -f docker-compose.prod.yml
+kubectl apply -f .
+```
+
+## CI/CD Pipeline
+
+Example GitHub Actions workflow (`.github/workflows/deploy.yml`):
+
+```yaml
+name: Deploy to Production
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Login to Docker Registry
+        uses: docker/login-action@v2
+        with:
+          registry: ${{ secrets.DOCKER_REGISTRY }}
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push backend
+        uses: docker/build-push-action@v4
+        with:
+          context: ./backend
+          push: true
+          tags: ${{ secrets.DOCKER_REGISTRY }}/rust-backend:latest
+
+      - name: Build and push frontend
+        uses: docker/build-push-action@v4
+        with:
+          context: ./frontend
+          push: true
+          tags: ${{ secrets.DOCKER_REGISTRY }}/nextjs-frontend:latest
+
+      - name: Deploy to server
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USERNAME }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            cd /app
+            docker-compose -f docker-compose.prod.yml pull
+            docker-compose -f docker-compose.prod.yml up -d
+```
+
+## Monitoring and Logging
+
+Add monitoring with Prometheus and Grafana:
+
+```yaml
+# Add to docker-compose.prod.yml
+services:
+  prometheus:
+    image: prom/prometheus
+    volumes:
+      - ./prometheus:/etc/prometheus
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana
+    volumes:
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  grafana_data:
+```
+
+## Backup Strategy
+
+Set up automated database backups:
+
+```bash
+#!/bin/bash
+# backup.sh
+TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+BACKUP_DIR=/backups
+
+# Create backup
+docker exec -t db pg_dump -U admin cruddb > $BACKUP_DIR/backup_$TIMESTAMP.sql
+
+# Compress backup
+gzip $BACKUP_DIR/backup_$TIMESTAMP.sql
+
+# Remove backups older than 7 days
+find $BACKUP_DIR -name "backup_*.sql.gz" -mtime +7 -delete
+```
+
+Add to crontab:
+
+```
+0 2 * * * /path/to/backup.sh
+```
+
+## Security Best Practices
+
+1. **Use environment variables** for sensitive information
+2. **Implement rate limiting** in Nginx
+3. **Set up a firewall** to restrict access
+4. **Enable HTTPS** with proper SSL certificates
+5. **Regularly update** all images and dependencies
+6. **Implement proper authentication** for your API
+7. **Use non-root users** in your containers
+
+> This guide provides a comprehensive approach to deploying your Rust + Next.js CRUD application to production environments with security, monitoring, and backup strategies.
+
+[Next → Cleanup and Extra Challenges](cleanup.mdx)

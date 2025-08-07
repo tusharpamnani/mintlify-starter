@@ -1,0 +1,28 @@
+---
+title: "Volumes and Networking"
+description: "Learn about persistent storage and container networking."
+---
+
+# Volumes and Networking
+
+Learn about persistent storage and container networking.
+
+## Volumes (Persistent Storage)
+
+```bash
+docker volume create crud_data
+docker volume ls
+```
+
+## Networking
+
+```bash
+docker network create crud_net
+docker network ls
+```
+
+:::info
+Volumes keep your data safe even if containers are deleted. Networks let containers talk to each other.
+:::
+
+[Next → Backend Setup (Rust)](rust-backend.mdx)

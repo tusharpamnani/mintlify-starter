@@ -1,0 +1,58 @@
+---
+title: "Backend Setup (Rust)"
+description: "Set up the Rust backend using the Axum framework."
+---
+
+
+## backend/Cargo.toml
+
+```toml
+[package]
+name = "backend"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.6"
+serde = { version = "1.0", features = ["derive"] }
+tokio = { version = "1", features = ["full"] }
+sqlx = { version = "0.7", features = ["postgres", "runtime-tokio-rustls"] }
+```
+
+## backend/src/main.rs
+
+```rust
+use axum::{routing::get, Router};
+use std::net::SocketAddr;
+
+#[tokio::main]
+async fn main() {
+    let app = Router::new().route("/", get(|| async { "Hello from Rust backend!" }));
+
+    let addr = SocketAddr::from(([0, 0, 0, 0], 8000));
+    println!("Backend running on {}", addr);
+    axum::Server::bind(&addr)
+        .serve(app.into_make_service())
+        .await
+        .unwrap();
+}
+```
+
+## backend/Dockerfile
+
+```dockerfile
+FROM rust:1.72 as builder
+WORKDIR /usr/src/app
+COPY . .
+RUN cargo build --release
+
+FROM debian:buster-slim
+COPY --from=builder /usr/src/app/target/release/backend /usr/local/bin/backend
+CMD ["backend"]
+```
+
+> Axum is a modern Rust web framework. This Dockerfile builds and runs your Rust API in a container.
+
+[Next → Frontend Setup (Next.js)](nextjs-frontend.mdx) or [Skip to Rust Backend CRUD Implementation](rust-backend-crud.mdx)
+
+

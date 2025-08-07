@@ -1,0 +1,51 @@
+---
+title: "Frontend Setup (Next.js)"
+description: "Set up the Next.js frontend and connect it to the Rust backend."
+---
+
+## Create the App
+
+```bash
+npx create-next-app@latest frontend
+```
+
+## frontend/pages/index.js
+
+```js
+import { useEffect, useState } from "react";
+
+export default function Home() {
+  const [message, setMessage] = useState("Loading...");
+
+  useEffect(() => {
+    fetch("http://localhost:8000/")
+      .then((res) => res.text())
+      .then(setMessage);
+  }, []);
+
+  return (
+    <div>
+      <h1>Rust + Next.js CRUD</h1>
+      <p>{message}</p>
+    </div>
+  );
+}
+```
+
+## frontend/Dockerfile
+
+```dockerfile
+FROM node:18-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm install
+COPY . .
+RUN npm run build
+EXPOSE 3000
+CMD ["npm", "start"]
+```
+
+> This setup lets your Next.js app talk to the Rust backend via HTTP.
+
+[Next → Multi-Container Setup with Docker Compose](docker-compose.mdx) or [Skip to Next.js Frontend CRUD Implementation](nextjs-frontend-crud.mdx)
+
